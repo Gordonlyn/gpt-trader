@@ -1,5 +1,5 @@
 """
-File: extension.py
+File: trader.py
 Author: Yinan Gordon Liu
 ------------------
 This program integrates stock data scraping using 'yfinance' and creates a
@@ -13,10 +13,11 @@ holding positions using real historical data from Apple Inc. (AAPL).
 import yfinance as yf
 import csv
 import json
-from world_model_test import Portfolio
-from notopenai import NotOpenAI
+import os
+from openai import OpenAI
+from portfolio import Portfolio
 
-CLIENT = NotOpenAI(api_key="e0e0c8e6-de84-4f8e-b407-9d408e470f0d") # Use my NotOpenAI client
+MODEL = os.environ.get("OPENAI_MODEL", "gpt-6-luna")
 
 
 
@@ -78,7 +79,7 @@ def print_relavant_information(day, total_days, cash, shares_hold, average_cost,
     print(f"5-Day Average: ${five_days_average_price} | 20-Day Average: ${twenty_days_average_price}")
     print("---------------------------------------------")
 
-def get_gpt_decision(portfolio, current_price, recent_prices, twenty_days_avg, days_left):
+def get_gpt_decision(client, portfolio, current_price, recent_prices, twenty_days_avg, days_left):
     """
     Asks ChatGPT for a trading suggestion based on the current market data
     and the player's portfolio. The prompt constrains the model so that the
@@ -86,6 +87,7 @@ def get_gpt_decision(portfolio, current_price, recent_prices, twenty_days_avg, d
     (for buying) or currently owns (for selling).
 
     Parameters:
+        client: the OpenAI client used to send the request
         portfolio: the Portfolio object holding cash, shares, and cost basis
         current_price: today's closing price
         recent_prices: the last 5 closing prices, newest to oldest
@@ -100,7 +102,7 @@ def get_gpt_decision(portfolio, current_price, recent_prices, twenty_days_avg, d
     """
 
     max_buy = int(portfolio.cash / current_price)
-    chat_completion = CLIENT.chat.completions.create(
+    chat_completion = client.chat.completions.create(
         messages=[
             {
                 "role": "user",
@@ -120,7 +122,7 @@ def get_gpt_decision(portfolio, current_price, recent_prices, twenty_days_avg, d
                            f"Keep reason under 20 words.",
             }
         ],
-        model="gpt-3.5-turbo",
+        model=MODEL,
         response_format={"type": "json_object"}
     )
     response_str = chat_completion.choices[0].message.content
@@ -128,6 +130,10 @@ def get_gpt_decision(portfolio, current_price, recent_prices, twenty_days_avg, d
 
 
 def main():
+    if not os.environ.get("OPENAI_API_KEY"):
+        print("Please set the OPENAI_API_KEY environment variable first (see README.md).")
+        return
+    client = OpenAI()
 
     apple_data_list = get_stock_information()
 
@@ -157,7 +163,7 @@ def main():
         print_relavant_information(day, total_days, cash, shares_hold, average_cost, recent_stock_prices, five_days_average_price, twenty_days_average_price, apple_data_list)
 
         print("...Waiting for AI suggestion...")
-        gpt_decision = get_gpt_decision(apple_portfolio, recent_stock_prices[0], recent_stock_prices[:5], twenty_days_average_price, total_days - day)
+        gpt_decision = get_gpt_decision(client, apple_portfolio, recent_stock_prices[0], recent_stock_prices[:5], twenty_days_average_price, total_days - day)
         action_to_choice = {"buy": "1", "sell": "2", "hold": "3"}
         suggested_action = action_to_choice[gpt_decision["action"]]
         suggested_amount = gpt_decision["shares"]

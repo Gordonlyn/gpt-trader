@@ -1,3 +1,9 @@
+"""
+File: portfolio.py
+Author: Yinan Gordon Liu
+------------------
+Tracks cash, shares, and average cost for the trading simulator.
+"""
 
 
 class Portfolio:
